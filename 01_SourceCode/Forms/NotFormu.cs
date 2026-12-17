@@ -14,8 +14,8 @@ namespace UniversityManagement.Forms
         {
             Text = "Üniversite  •  Not önizleme";
             Font = new Font("Segoe UI", 11);
-            BackColor = Color.White;
-            ForeColor = Color.FromArgb(25, 48, 74);
+            BackColor = Color.FromArgb(15, 27, 52);
+            ForeColor = Color.White;
             ClientSize = new Size(460, 300);
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
@@ -29,9 +29,9 @@ namespace UniversityManagement.Forms
             sonuc.SetBounds(32, 171, 396, 62);
             sonuc.TextAlign = ContentAlignment.MiddleCenter;
             sonuc.Font = new Font(Font.FontFamily, 16, FontStyle.Bold);
-            sonuc.BackColor = Color.FromArgb(223, 246, 240);
-            sonuc.ForeColor = Color.FromArgb(8, 96, 82);
-            Baslik("Önizleme • Öğrenci kaydına yazılmaz.", 32, 250, 10);
+            sonuc.BackColor = Color.FromArgb(132, 28, 58);
+            sonuc.ForeColor = Color.White;
+            Baslik("BGT331   /   Önizleme • Kayıt yapılmaz.", 32, 250, 10);
 
             // Her iki kutu aynı olayı kullanır. Hesaplama kodunu tekrarlamayız.
             vize.ValueChanged += (sender, e) => Goster();
@@ -58,3 +58,4 @@ namespace UniversityManagement.Forms
         }
     }
 }
+
