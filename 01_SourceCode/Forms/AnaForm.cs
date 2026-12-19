@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using UniversityManagement.Services;
+using UniversityManagement.DataAccess;
 
 namespace UniversityManagement.Forms
 {
@@ -25,9 +26,12 @@ namespace UniversityManagement.Forms
         private DataSet veri;
         private int secim;
 
-        public AnaForm(PanoServisi servis)
+        private readonly IOgrenciDeposu depo;
+        private readonly FlowLayoutPanel islemler = new FlowLayoutPanel { Dock = DockStyle.Right, Width = 300 };
+        public AnaForm(PanoServisi servis, IOgrenciDeposu depo)
         {
             this.servis = servis;
+            this.depo = depo;
             Text = "Üniversite  /  Öğrenci ve Ders Yönetimi";
             Font = new Font("Segoe UI", 10);
             BackColor = Lacivert;
@@ -84,6 +88,20 @@ namespace UniversityManagement.Forms
             arama.Dock = DockStyle.Top;
             arama.AccessibleName = "Listedeki kayıtlarda ara";
             kutu.Controls.Add(arama);
+            var ekle = Dugme("+ Öğrenci");
+            var duzenle = Dugme("Düzenle");
+            var sil = Dugme("Sil");
+            ekle.BackColor = Bordo;
+            foreach (Button b in new[] { ekle, duzenle, sil })
+            {
+                b.Size = new Size(91, 36);
+                b.Margin = new Padding(2, 10, 4, 0);
+                islemler.Controls.Add(b);
+            }
+            ekle.Click += async (s, e) => await OgrenciIslemi(true, false);
+            duzenle.Click += async (s, e) => await OgrenciIslemi(false, false);
+            sil.Click += async (s, e) => await OgrenciIslemi(false, true);
+            filtre.Controls.Add(islemler);
             filtre.Controls.Add(kutu);
             sayfa.Controls.Add(filtre, 0, 3);
             arama.TextChanged += (s, e) => Listele();
@@ -99,9 +117,49 @@ namespace UniversityManagement.Forms
             Shown += async (s, e) => await Yukle();
         }
 
+        private async Task OgrenciIslemi(bool yeni, bool sil)
+        {
+            if (veri == null || !yenile.Enabled) return;
+            // Filtreleme ve sıralama satır konumunu değiştirir. Ekran sıra numarasını ID sanmayız.
+            var satir = tablo.CurrentRow?.DataBoundItem as DataRowView;
+            if (!yeni && satir == null)
+            {
+                MessageBox.Show(this, "Önce listeden bir öğrenci seçin.");
+                return;
+            }
+            DataRow eski = yeni ? null : satir.Row;
+            if (sil)
+            {
+                string soru = eski["Numara"] + " • " + eski["Ad"] + " " + eski["Soyad"]
+                    + " adlı öğrenci kalıcı olarak silinsin mi?";
+                if (MessageBox.Show(this, soru, "Öğrenciyi sil", MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+                try
+                {
+                    Enabled = false;
+                    await Task.Run(() => depo.Sil(eski));
+                }
+                catch (Exception hata)
+                {
+                    Enabled = true;
+                    MessageBox.Show(this, hata.Message, "Silme işlemi", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+                finally { Enabled = true; }
+            }
+            else
+            {
+                using (var form = new OgrenciFormu(depo, veri.Tables["Bolum"], eski))
+                    if (form.ShowDialog(this) != DialogResult.OK) return;
+            }
+            // Önceki arama yeni öğrenciyi gizlemesin. Tüm kartları SQL'den yeniden hesapla.
+            arama.Clear();
+            MessageBox.Show(this, sil ? "Öğrenci silindi." : yeni ? "Öğrenci eklendi." : "Öğrenci güncellendi.");
+            await Yukle();
+        }
         private async Task Yukle()
         {
-            yenile.Enabled = false;
+            islemler.Enabled = yenile.Enabled = false;
             durum.Text = "LocalDB bağlantısı kuruluyor…";
             try
             {
@@ -124,13 +182,14 @@ namespace UniversityManagement.Forms
             }
             finally
             {
-                if (!IsDisposed) yenile.Enabled = true;
+                if (!IsDisposed) { yenile.Enabled = true; islemler.Enabled = veri != null; }
             }
         }
 
         private void Sec(int indis)
         {
             secim = indis;
+            islemler.Visible = secim == 1;
             arama.Clear();
             KartlariYaz();
             Listele();
@@ -155,12 +214,20 @@ namespace UniversityManagement.Forms
             var sonuc = kaynak.Clone();
             string metin = arama.Text.Trim();
             // Kullanıcı metni SQL'e gönderilmez. Görünür alanlarda bellekte arama yapılır.
-            var alanlar = kaynak.Columns.Cast<DataColumn>().Where(c => c.ColumnName != "BolumId").ToArray();
+            var alanlar = kaynak.Columns.Cast<DataColumn>().Where(c => c.ColumnName != "BolumId" && c.ColumnName != "OgrenciId").ToArray();
             foreach (var satir in kaynak.Rows.Cast<DataRow>().Where(r => alanlar.Any(c =>
                 r[c].ToString().IndexOf(metin, StringComparison.CurrentCultureIgnoreCase) >= 0)))
                 sonuc.ImportRow(satir);
 
             tablo.DataSource = sonuc;
+            if (secim == 1)
+            {
+                tablo.Columns["OgrenciId"].Visible = false;
+                tablo.Columns["KayitTarihi"].HeaderText = "Kayıt tarihi";
+                tablo.Columns["KayitTarihi"].DefaultCellStyle.Format = "dd.MM.yyyy";
+                foreach (DataGridViewColumn c in tablo.Columns)
+                    if (c.Visible) c.MinimumWidth = c.Name == "E-posta" ? 175 : 105;
+            }
             if (tablo.Columns.Contains("BolumId")) tablo.Columns["BolumId"].Visible = false;
             foreach (DataGridViewColumn kolon in tablo.Columns)
             {
@@ -177,6 +244,7 @@ namespace UniversityManagement.Forms
             // Bu ekran salt okunur. Kullanıcı tablo hücresinden yanlışlıkla veri silemez.
             tablo.Dock = DockStyle.Fill;
             tablo.ReadOnly = true;
+            tablo.MultiSelect = false;
             tablo.AllowUserToAddRows = tablo.AllowUserToDeleteRows = false;
             tablo.RowHeadersVisible = tablo.EnableHeadersVisualStyles = false;
             tablo.BorderStyle = BorderStyle.None;
@@ -213,4 +281,5 @@ namespace UniversityManagement.Forms
         }
     }
 }
+
 

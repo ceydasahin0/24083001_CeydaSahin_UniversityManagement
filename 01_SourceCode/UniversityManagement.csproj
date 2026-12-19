@@ -29,11 +29,16 @@
     <Compile Include="DataAccess\SqlPanoKaynak.cs"/>
     <Compile Include="Services\PanoServisi.cs"/>
     <Compile Include="Forms\AnaForm.cs"/>
+    <Compile Include="Models\Ogrenci.cs"/>
+    <Compile Include="DataAccess\IOgrenciDeposu.cs"/>
+    <Compile Include="DataAccess\SqlOgrenciDeposu.cs"/>
+    <Compile Include="Forms\OgrenciFormu.cs"/>
     <Compile Include="Program.cs"/>
     <Compile Include="Models\SinavNotu.cs"/>
     <Compile Include="Forms\NotFormu.cs"/>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets"/>
 </Project>
+
 
 

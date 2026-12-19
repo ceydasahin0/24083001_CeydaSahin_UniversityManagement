@@ -11,7 +11,8 @@ namespace UniversityManagement.DataAccess
         // İptal edilen kayıtlar tablodan silindiği için kalan kayıtların hepsi aktiftir.
         private const string Sorgu = @"
             SELECT BolumId, Kod, Ad FROM dbo.Bolum ORDER BY Ad;
-            SELECT o.Numara, o.Ad, o.Soyad, b.Ad AS [Bölüm], o.Eposta AS [E-posta], o.BolumId
+            SELECT o.Numara, o.Ad, o.Soyad, b.Ad AS [Bölüm], o.Eposta AS [E-posta], o.BolumId,
+                   o.OgrenciId, o.Telefon, o.KayitTarihi
             FROM dbo.Ogrenci o JOIN dbo.Bolum b ON b.BolumId=o.BolumId
             ORDER BY o.Soyad, o.Ad;
             SELECT d.Kod, d.Ad AS Ders, d.Akts AS AKTS, b.Ad AS [Bölüm], d.BolumId
@@ -51,3 +52,4 @@ namespace UniversityManagement.DataAccess
         }
     }
 }
+
