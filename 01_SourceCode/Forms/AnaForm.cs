@@ -1,0 +1,216 @@
+﻿using System;
+using System.Data;
+using System.Drawing;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using UniversityManagement.Services;
+
+namespace UniversityManagement.Forms
+{
+    public sealed class AnaForm : Form
+    {
+        private static readonly Color Lacivert = Color.FromArgb(15, 27, 52);
+        private static readonly Color Bordo = Color.FromArgb(132, 28, 58);
+        private static readonly Color Soluk = Color.FromArgb(190, 204, 227);
+        private readonly PanoServisi servis;
+        private readonly DataGridView tablo = new DataGridView();
+        private readonly TextBox arama = new TextBox();
+        private readonly Label durum = new Label();
+        private readonly Label aciklama = new Label();
+        private readonly Button yenile = Dugme("Yenile");
+        private readonly Button[] kartlar = new Button[4];
+        private readonly string[] adlar = { "Ozet", "Ogrenci", "Ders", "Kayit" };
+        private readonly string[] basliklar = { "Bölüm", "Öğrenci", "Ders", "Aktif ders kaydı" };
+        private DataSet veri;
+        private int secim;
+
+        public AnaForm(PanoServisi servis)
+        {
+            this.servis = servis;
+            Text = "Üniversite  /  Öğrenci ve Ders Yönetimi";
+            Font = new Font("Segoe UI", 10);
+            BackColor = Lacivert;
+            ForeColor = Color.White;
+            StartPosition = FormStartPosition.CenterScreen;
+            ClientSize = new Size(1080, 650);
+            MinimumSize = new Size(870, 550);
+
+            // Satırların yalnızca tabloya ayrılan bölümü pencereyle birlikte büyür.
+            var sayfa = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(24, 14, 24, 12),
+                ColumnCount = 1, RowCount = 6 };
+            sayfa.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            foreach (int h in new[] { 32, 64, 116, 62, 0, 40 })
+                sayfa.RowStyles.Add(h == 0 ? new RowStyle(SizeType.Percent, 100) : new RowStyle(SizeType.Absolute, h));
+            Controls.Add(sayfa);
+            sayfa.Controls.Add(Yazi("KAMPÜS    /    ÖĞRENCİ VE DERS YÖNETİMİ", 10, Soluk), 0, 0);
+
+            var ust = new Panel { Dock = DockStyle.Fill };
+            ust.Controls.Add(Yazi("Akademik genel bakış", 21, Color.White));
+            var hesap = Dugme("Not hesapla");
+            hesap.Dock = yenile.Dock = DockStyle.Right;
+            yenile.BackColor = Bordo;
+            ust.Controls.Add(hesap);
+            ust.Controls.Add(yenile);
+            sayfa.Controls.Add(ust, 0, 1);
+            // Önceki not formunu bağımsız bir hesaplayıcı olarak erişilebilir tutuyoruz.
+            hesap.Click += (s, e) => { using (var pencere = new NotFormu()) pencere.ShowDialog(this); };
+            yenile.Click += async (s, e) => await Yukle();
+
+            var satir = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 1 };
+            for (int i = 0; i < kartlar.Length; i++)
+            {
+                // Her olay kendi sütun numarasını yakalamalıdır.
+                int indis = i;
+                satir.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25));
+                var kart = kartlar[i] = Dugme(basliklar[i]);
+                kart.Dock = DockStyle.Fill;
+                kart.Margin = new Padding(i == 0 ? 0 : 6, 12, i == 3 ? 0 : 6, 6);
+                kart.TextAlign = ContentAlignment.MiddleLeft;
+                kart.Padding = new Padding(14, 0, 0, 0);
+                kart.Font = new Font("Segoe UI", 14, FontStyle.Bold);
+                kart.Click += (s, e) => Sec(indis);
+                satir.Controls.Add(kart, i, 0);
+            }
+            sayfa.Controls.Add(satir, 0, 2);
+
+            var filtre = new Panel { Dock = DockStyle.Fill };
+            aciklama.Dock = DockStyle.Fill;
+            aciklama.TextAlign = ContentAlignment.MiddleLeft;
+            aciklama.AutoEllipsis = true;
+            filtre.Controls.Add(aciklama);
+            var kutu = new Panel { Width = 253, Dock = DockStyle.Right, Padding = new Padding(45, 15, 0, 0) };
+            kutu.Controls.Add(new Label { Text = "Ara", Left = 4, Top = 16, AutoSize = true });
+            arama.Dock = DockStyle.Top;
+            arama.AccessibleName = "Listedeki kayıtlarda ara";
+            kutu.Controls.Add(arama);
+            filtre.Controls.Add(kutu);
+            sayfa.Controls.Add(filtre, 0, 3);
+            arama.TextChanged += (s, e) => Listele();
+
+            TabloyuBicimlendir();
+            sayfa.Controls.Add(tablo, 0, 4);
+            durum.Dock = DockStyle.Fill;
+            durum.ForeColor = Soluk;
+            durum.TextAlign = ContentAlignment.MiddleLeft;
+            sayfa.Controls.Add(durum, 0, 5);
+            Sec(0);
+            // Form çizildikten sonra sorguyu başlatmak ilk açılışta boş pencereyi önler.
+            Shown += async (s, e) => await Yukle();
+        }
+
+        private async Task Yukle()
+        {
+            yenile.Enabled = false;
+            durum.Text = "LocalDB bağlantısı kuruluyor…";
+            try
+            {
+                // SQL işlemi arka planda çalışır. await sonrasında tekrar arayüzdeyiz.
+                var sonuc = await Task.Run(() => servis.Hazirla());
+                if (IsDisposed) return;
+                veri = sonuc;
+                KartlariYaz();
+                Listele();
+                durum.Text = "BGT331_University     /     Son güncelleme  " + DateTime.Now.ToString("HH:mm:ss");
+            }
+            catch (Exception hata)
+            {
+                if (IsDisposed) return;
+                // Bağlantı hatasında eski değerleri güncelmiş gibi sunmuyoruz.
+                durum.Text = veri == null ? "Veriler alınamadı. Yenile ile tekrar deneyin."
+                    : "Güncelleme başarısız. Son başarılı sorgu gösteriliyor.";
+                MessageBox.Show(this, "LocalDB bağlantısını ve BGT331_University kurulumunu kontrol edin.\n\n"
+                    + hata.GetBaseException().Message, "Veriler alınamadı", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+            finally
+            {
+                if (!IsDisposed) yenile.Enabled = true;
+            }
+        }
+
+        private void Sec(int indis)
+        {
+            secim = indis;
+            arama.Clear();
+            KartlariYaz();
+            Listele();
+        }
+
+        private void KartlariYaz()
+        {
+            for (int i = 0; i < kartlar.Length; i++)
+            {
+                // Bölüm kartı bölüm özetine, diğer kartlar detay listelerine gider.
+                string sayi = veri == null ? "—" : veri.Tables[adlar[i]].Rows.Count.ToString();
+                kartlar[i].Text = sayi + "\n" + basliklar[i];
+                kartlar[i].BackColor = i == secim ? Bordo : Color.White;
+                kartlar[i].ForeColor = i == secim ? Color.White : Lacivert;
+            }
+        }
+
+        private void Listele()
+        {
+            if (veri == null) return;
+            var kaynak = veri.Tables[adlar[secim]];
+            var sonuc = kaynak.Clone();
+            string metin = arama.Text.Trim();
+            // Kullanıcı metni SQL'e gönderilmez. Görünür alanlarda bellekte arama yapılır.
+            var alanlar = kaynak.Columns.Cast<DataColumn>().Where(c => c.ColumnName != "BolumId").ToArray();
+            foreach (var satir in kaynak.Rows.Cast<DataRow>().Where(r => alanlar.Any(c =>
+                r[c].ToString().IndexOf(metin, StringComparison.CurrentCultureIgnoreCase) >= 0)))
+                sonuc.ImportRow(satir);
+
+            tablo.DataSource = sonuc;
+            if (tablo.Columns.Contains("BolumId")) tablo.Columns["BolumId"].Visible = false;
+            foreach (DataGridViewColumn kolon in tablo.Columns)
+            {
+                kolon.FillWeight = new[] { "Bölüm", "Ders", "E-posta", "Öğrenci" }.Contains(kolon.Name)
+                    && kolon.ValueType == typeof(string) ? 220 : 90;
+                if (kolon.ValueType == typeof(decimal)) kolon.DefaultCellStyle.Format = "N2";
+            }
+            aciklama.Text = (secim == 0 ? "Bölümlere göre dağılım" : basliklar[secim] + " listesi")
+                + "   /   " + sonuc.Rows.Count + " sonuç" + (secim == 0 || secim == 3 ? "     ·     Vize %40, final %60" : "");
+        }
+
+        private void TabloyuBicimlendir()
+        {
+            // Bu ekran salt okunur. Kullanıcı tablo hücresinden yanlışlıkla veri silemez.
+            tablo.Dock = DockStyle.Fill;
+            tablo.ReadOnly = true;
+            tablo.AllowUserToAddRows = tablo.AllowUserToDeleteRows = false;
+            tablo.RowHeadersVisible = tablo.EnableHeadersVisualStyles = false;
+            tablo.BorderStyle = BorderStyle.None;
+            tablo.BackgroundColor = Color.White;
+            tablo.CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal;
+            tablo.GridColor = Color.FromArgb(226, 231, 241);
+            tablo.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
+            tablo.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
+            tablo.RowTemplate.Height = 43;
+            tablo.ColumnHeadersHeight = 42;
+            tablo.ColumnHeadersDefaultCellStyle = new DataGridViewCellStyle {
+                SelectionBackColor = Color.FromArgb(37, 54, 84), SelectionForeColor = Color.White,
+                BackColor = Color.FromArgb(37, 54, 84), ForeColor = Color.White,
+                Font = new Font("Segoe UI", 10, FontStyle.Bold), Padding = new Padding(6, 0, 0, 0) };
+            tablo.DefaultCellStyle = new DataGridViewCellStyle {
+                ForeColor = Lacivert, BackColor = Color.White, NullValue = "—",
+                SelectionBackColor = Color.FromArgb(249, 230, 237), SelectionForeColor = Bordo,
+                Padding = new Padding(6, 0, 0, 0) };
+            tablo.AlternatingRowsDefaultCellStyle.BackColor = Color.FromArgb(245, 247, 252);
+        }
+
+        private static Label Yazi(string metin, int boyut, Color renk)
+        {
+            return new Label { Text = metin, ForeColor = renk, Dock = DockStyle.Fill,
+                TextAlign = ContentAlignment.MiddleLeft, Font = new Font("Segoe UI", boyut, FontStyle.Bold) };
+        }
+
+        private static Button Dugme(string metin)
+        {
+            var dugme = new Button { Text = metin, Width = 134, ForeColor = Color.White,
+                BackColor = Color.FromArgb(37, 54, 84), FlatStyle = FlatStyle.Flat, Cursor = Cursors.Hand };
+            dugme.FlatAppearance.BorderSize = 0;
+            return dugme;
+        }
+    }
+}
+

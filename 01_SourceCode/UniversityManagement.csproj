@@ -10,14 +10,30 @@
     <DebugSymbols Condition="'$(Configuration)'=='Debug'">true</DebugSymbols>
     <DebugType>pdbonly</DebugType>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'Debug|AnyCPU'">
+    <DebugType>full</DebugType>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'Release|AnyCPU'">
+    <Optimize>true</Optimize>
+  </PropertyGroup>
   <ItemGroup>
     <Reference Include="System"/>
     <Reference Include="System.Core"/>
     <Reference Include="System.Drawing"/>
     <Reference Include="System.Windows.Forms"/>
+    <Reference Include="System.Data"/>
+    <Reference Include="System.Xml"/>
+    <Reference Include="System.Configuration"/>
+    <None Include="App.config"/>
+    <Compile Include="DataAccess\IPanoKaynak.cs"/>
+    <Compile Include="DataAccess\SqlPanoKaynak.cs"/>
+    <Compile Include="Services\PanoServisi.cs"/>
+    <Compile Include="Forms\AnaForm.cs"/>
     <Compile Include="Program.cs"/>
     <Compile Include="Models\SinavNotu.cs"/>
     <Compile Include="Forms\NotFormu.cs"/>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets"/>
 </Project>
+
+

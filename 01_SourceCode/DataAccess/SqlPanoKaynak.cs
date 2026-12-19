@@ -1,0 +1,53 @@
+﻿using System.Configuration;
+using System.Data;
+using System.Data.SqlClient;
+
+namespace UniversityManagement.DataAccess
+{
+    public sealed class SqlPanoKaynak : IPanoKaynak
+    {
+        // Her sonuç kümesinin satır düzeyi farklıdır.
+        // Ders başına tek satır tutarak farklı dönemlerde açılan dersi iki kez saymayız.
+        // İptal edilen kayıtlar tablodan silindiği için kalan kayıtların hepsi aktiftir.
+        private const string Sorgu = @"
+            SELECT BolumId, Kod, Ad FROM dbo.Bolum ORDER BY Ad;
+            SELECT o.Numara, o.Ad, o.Soyad, b.Ad AS [Bölüm], o.Eposta AS [E-posta], o.BolumId
+            FROM dbo.Ogrenci o JOIN dbo.Bolum b ON b.BolumId=o.BolumId
+            ORDER BY o.Soyad, o.Ad;
+            SELECT d.Kod, d.Ad AS Ders, d.Akts AS AKTS, b.Ad AS [Bölüm], d.BolumId
+            FROM dbo.Ders d JOIN dbo.Bolum b ON b.BolumId=d.BolumId ORDER BY d.Kod;
+            SELECT o.Numara, o.Ad + ' ' + o.Soyad AS [Öğrenci], d.Kod, d.Ad AS Ders,
+                   CONCAT(a.BaslangicYili,' ',a.Donem) AS [Dönem], n.Vize, n.FinalNotu AS [Final],
+                   d.BolumId
+            FROM dbo.DersKaydi k
+            JOIN dbo.Ogrenci o ON o.OgrenciId=k.OgrenciId
+            JOIN dbo.DersAcimi a ON a.AcimId=k.AcimId
+            JOIN dbo.Ders d ON d.DersId=a.DersId
+            LEFT JOIN dbo.SinavNotu n ON n.KayitId=k.KayitId
+            ORDER BY o.Numara, d.Kod;";
+
+        public DataSet Oku()
+        {
+            var ayar = ConfigurationManager.ConnectionStrings["Universite"];
+            if (ayar == null)
+                throw new ConfigurationErrorsException("Universite bağlantısı bulunamadı.");
+
+            // Kullanıcı girdisi içermeyen sabit SELECT sorgularını tek seferde gönderiyoruz.
+            // LEFT JOIN sayesinde henüz notu girilmemiş kayıt da listede görünür.
+            var veri = new DataSet();
+            using (var baglanti = new SqlConnection(ayar.ConnectionString))
+            using (var komut = new SqlCommand(Sorgu, baglanti))
+            using (var adaptor = new SqlDataAdapter(komut))
+            {
+                baglanti.Open();
+                // Fill sonuçları belleğe kopyalar. Form açıkken bağlantı açık kalmaz.
+                adaptor.Fill(veri);
+            }
+            // Sıralama, yukarıdaki dört SELECT ile aynı olmalıdır.
+            string[] adlar = { "Bolum", "Ogrenci", "Ders", "Kayit" };
+            for (int i = 0; i < adlar.Length; i++)
+                veri.Tables[i].TableName = adlar[i];
+            return veri;
+        }
+    }
+}
