@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using UniversityManagement.Services;
+using UniversityManagement.Models;
 using UniversityManagement.DataAccess;
 
 namespace UniversityManagement.Forms
@@ -20,25 +21,29 @@ namespace UniversityManagement.Forms
         private readonly Label durum = new Label();
         private readonly Label aciklama = new Label();
         private readonly Button yenile = Dugme("Yenile");
-        private readonly Button[] kartlar = new Button[4];
-        private readonly string[] adlar = { "Ozet", "Ogrenci", "Ders", "Kayit" };
-        private readonly string[] basliklar = { "Bölüm", "Öğrenci", "Ders", "Aktif ders kaydı" };
+        private readonly Button[] kartlar = new Button[5];
+        private readonly string[] adlar = { "Ozet", "Ogrenci", "Ders", "Kayit", "Akademisyen" };
+        private readonly string[] basliklar = { "Bölüm", "Öğrenci", "Ders", "Aktif ders kaydı", "Akademisyen" };
         private DataSet veri;
         private int secim;
 
         private readonly IOgrenciDeposu depo;
-        private readonly FlowLayoutPanel islemler = new FlowLayoutPanel { Dock = DockStyle.Right, Width = 300 };
-        public AnaForm(PanoServisi servis, IOgrenciDeposu depo)
+        private readonly IAkademisyenDeposu akademisyenDeposu;
+        private readonly Button ekle = Dugme("+ Öğrenci");
+        private bool AkademisyenSecili => adlar[secim] == "Akademisyen";
+        private readonly FlowLayoutPanel islemler = new FlowLayoutPanel { Dock = DockStyle.Right, Width = 355 };
+        public AnaForm(PanoServisi servis, IOgrenciDeposu depo, IAkademisyenDeposu akademisyenDeposu)
         {
             this.servis = servis;
             this.depo = depo;
+            this.akademisyenDeposu = akademisyenDeposu;
             Text = "Üniversite  /  Öğrenci ve Ders Yönetimi";
             Font = new Font("Segoe UI", 10);
             BackColor = Lacivert;
             ForeColor = Color.White;
             StartPosition = FormStartPosition.CenterScreen;
             ClientSize = new Size(1080, 650);
-            MinimumSize = new Size(870, 550);
+            MinimumSize = new Size(980, 550);
 
             // Satırların yalnızca tabloya ayrılan bölümü pencereyle birlikte büyür.
             var sayfa = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(24, 14, 24, 12),
@@ -61,18 +66,18 @@ namespace UniversityManagement.Forms
             hesap.Click += (s, e) => { using (var pencere = new NotFormu()) pencere.ShowDialog(this); };
             yenile.Click += async (s, e) => await Yukle();
 
-            var satir = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 1 };
+            var satir = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = kartlar.Length, RowCount = 1 };
             for (int i = 0; i < kartlar.Length; i++)
             {
                 // Her olay kendi sütun numarasını yakalamalıdır.
                 int indis = i;
-                satir.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25));
+                satir.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / kartlar.Length));
                 var kart = kartlar[i] = Dugme(basliklar[i]);
                 kart.Dock = DockStyle.Fill;
-                kart.Margin = new Padding(i == 0 ? 0 : 6, 12, i == 3 ? 0 : 6, 6);
+                kart.Margin = new Padding(i == 0 ? 0 : 6, 12, i == kartlar.Length - 1 ? 0 : 6, 6);
                 kart.TextAlign = ContentAlignment.MiddleLeft;
                 kart.Padding = new Padding(14, 0, 0, 0);
-                kart.Font = new Font("Segoe UI", 14, FontStyle.Bold);
+                kart.Font = new Font("Segoe UI", 12, FontStyle.Bold);
                 kart.Click += (s, e) => Sec(indis);
                 satir.Controls.Add(kart, i, 0);
             }
@@ -88,19 +93,18 @@ namespace UniversityManagement.Forms
             arama.Dock = DockStyle.Top;
             arama.AccessibleName = "Listedeki kayıtlarda ara";
             kutu.Controls.Add(arama);
-            var ekle = Dugme("+ Öğrenci");
             var duzenle = Dugme("Düzenle");
             var sil = Dugme("Sil");
             ekle.BackColor = Bordo;
             foreach (Button b in new[] { ekle, duzenle, sil })
             {
-                b.Size = new Size(91, 36);
+                b.Size = new Size(b == ekle ? 145 : 91, 36);
                 b.Margin = new Padding(2, 10, 4, 0);
                 islemler.Controls.Add(b);
             }
-            ekle.Click += async (s, e) => await OgrenciIslemi(true, false);
-            duzenle.Click += async (s, e) => await OgrenciIslemi(false, false);
-            sil.Click += async (s, e) => await OgrenciIslemi(false, true);
+            ekle.Click += async (s, e) => await KisiIslemi(true, false);
+            duzenle.Click += async (s, e) => await KisiIslemi(false, false);
+            sil.Click += async (s, e) => await KisiIslemi(false, true);
             filtre.Controls.Add(islemler);
             filtre.Controls.Add(kutu);
             sayfa.Controls.Add(filtre, 0, 3);
@@ -117,27 +121,32 @@ namespace UniversityManagement.Forms
             Shown += async (s, e) => await Yukle();
         }
 
-        private async Task OgrenciIslemi(bool yeni, bool sil)
+        private async Task KisiIslemi(bool yeni, bool sil)
         {
             if (veri == null || !yenile.Enabled) return;
             // Filtreleme ve sıralama satır konumunu değiştirir. Ekran sıra numarasını ID sanmayız.
-            var satir = tablo.CurrentRow?.DataBoundItem as DataRowView;
+            // Gizli sütunda odak kalırsa CurrentRow boş olabilir. Seçilen satırı kullan.
+            var satir = tablo.SelectedRows.Count == 1
+                ? tablo.SelectedRows[0].DataBoundItem as DataRowView : null;
             if (!yeni && satir == null)
             {
-                MessageBox.Show(this, "Önce listeden bir öğrenci seçin.");
+                MessageBox.Show(this, "Önce listeden bir kişi seçin.");
                 return;
             }
             DataRow eski = yeni ? null : satir.Row;
+            string mesaj = basliklar[secim] + " silindi.";
             if (sil)
             {
-                string soru = eski["Numara"] + " • " + eski["Ad"] + " " + eski["Soyad"]
-                    + " adlı öğrenci kalıcı olarak silinsin mi?";
-                if (MessageBox.Show(this, soru, "Öğrenciyi sil", MessageBoxButtons.YesNo,
+                string soru = eski[AkademisyenSecili ? "SicilNo" : "Numara"] + " • " + eski["Ad"] + " " + eski["Soyad"]
+                    + " adlı kişi kalıcı olarak silinsin mi?";
+                if (MessageBox.Show(this, soru, "Kaydı sil", MessageBoxButtons.YesNo,
                     MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
                 try
                 {
                     Enabled = false;
-                    await Task.Run(() => depo.Sil(eski));
+                    Action<DataRow> silme = depo.Sil;
+                    if (AkademisyenSecili) silme = akademisyenDeposu.Sil;
+                    await Task.Run(() => silme(eski));
                 }
                 catch (Exception hata)
                 {
@@ -149,14 +158,27 @@ namespace UniversityManagement.Forms
             }
             else
             {
-                using (var form = new OgrenciFormu(depo, veri.Tables["Bolum"], eski))
-                    if (form.ShowDialog(this) != DialogResult.OK) return;
+                Kisi kaydedilen;
+                if (AkademisyenSecili)
+                    kaydedilen = FormuAc(new AkademisyenFormu(akademisyenDeposu, veri.Tables["Bolum"], eski));
+                else
+                    kaydedilen = FormuAc(new OgrenciFormu(depo, veri.Tables["Bolum"], eski));
+                if (kaydedilen == null) return;
+
+                // Çok biçimlilik: değişkenin türü Kisi olsa da gerçek nesnenin override metodu çalışır.
+                mesaj = kaydedilen.KimlikYaz() + (yeni ? " eklendi." : " güncellendi.");
             }
-            // Önceki arama yeni öğrenciyi gizlemesin. Tüm kartları SQL'den yeniden hesapla.
             arama.Clear();
-            MessageBox.Show(this, sil ? "Öğrenci silindi." : yeni ? "Öğrenci eklendi." : "Öğrenci güncellendi.");
+            MessageBox.Show(this, mesaj);
             await Yukle();
         }
+        // Vazgeçildiğinde ana ekrana tamamlanmamış bir kayıt döndürmeyiz.
+        private Kisi FormuAc<T>(KisiFormu<T> form) where T : Kisi
+        {
+            using (form)
+                return form.ShowDialog(this) == DialogResult.OK ? form.Kaydedilen : null;
+        }
+
         private async Task Yukle()
         {
             islemler.Enabled = yenile.Enabled = false;
@@ -189,7 +211,8 @@ namespace UniversityManagement.Forms
         private void Sec(int indis)
         {
             secim = indis;
-            islemler.Visible = secim == 1;
+            islemler.Visible = secim == 1 || AkademisyenSecili;
+            ekle.Text = AkademisyenSecili ? "+ Akademisyen" : "+ Öğrenci";
             arama.Clear();
             KartlariYaz();
             Listele();
@@ -214,12 +237,20 @@ namespace UniversityManagement.Forms
             var sonuc = kaynak.Clone();
             string metin = arama.Text.Trim();
             // Kullanıcı metni SQL'e gönderilmez. Görünür alanlarda bellekte arama yapılır.
-            var alanlar = kaynak.Columns.Cast<DataColumn>().Where(c => c.ColumnName != "BolumId" && c.ColumnName != "OgrenciId").ToArray();
+            var alanlar = kaynak.Columns.Cast<DataColumn>().Where(c => c.ColumnName != "BolumId" && c.ColumnName != "OgrenciId" && c.ColumnName != "AkademisyenId").ToArray();
             foreach (var satir in kaynak.Rows.Cast<DataRow>().Where(r => alanlar.Any(c =>
                 r[c].ToString().IndexOf(metin, StringComparison.CurrentCultureIgnoreCase) >= 0)))
                 sonuc.ImportRow(satir);
 
             tablo.DataSource = sonuc;
+            if (AkademisyenSecili)
+            {
+                tablo.Columns["AkademisyenId"].Visible = false;
+                tablo.Columns["SicilNo"].HeaderText = "Sicil no";
+                tablo.Columns["Dersler"].MinimumWidth = 160;
+                tablo.Columns["Dersler"].DefaultCellStyle.WrapMode = DataGridViewTriState.True;
+            }
+            tablo.AutoSizeRowsMode = AkademisyenSecili ? DataGridViewAutoSizeRowsMode.AllCells : DataGridViewAutoSizeRowsMode.None;
             if (secim == 1)
             {
                 tablo.Columns["OgrenciId"].Visible = false;
@@ -231,9 +262,16 @@ namespace UniversityManagement.Forms
             if (tablo.Columns.Contains("BolumId")) tablo.Columns["BolumId"].Visible = false;
             foreach (DataGridViewColumn kolon in tablo.Columns)
             {
-                kolon.FillWeight = new[] { "Bölüm", "Ders", "E-posta", "Öğrenci" }.Contains(kolon.Name)
+                kolon.FillWeight = new[] { "Bölüm", "Ders", "Dersler", "E-posta", "Öğrenci" }.Contains(kolon.Name)
                     && kolon.ValueType == typeof(string) ? 220 : 90;
                 if (kolon.ValueType == typeof(decimal)) kolon.DefaultCellStyle.Format = "N2";
+            }
+            // Gizli anahtarları atla ve ilk görünür hücreye odaklan.
+            if (tablo.Rows.Count > 0)
+            {
+                var ilk = tablo.Columns.Cast<DataGridViewColumn>().First(c => c.Visible);
+                tablo.CurrentCell = tablo.Rows[0].Cells[ilk.Index];
+                tablo.Rows[0].Selected = true;
             }
             aciklama.Text = (secim == 0 ? "Bölümlere göre dağılım" : basliklar[secim] + " listesi")
                 + "   /   " + sonuc.Rows.Count + " sonuç" + (secim == 0 || secim == 3 ? "     ·     Vize %40, final %60" : "");
@@ -281,5 +319,3 @@ namespace UniversityManagement.Forms
         }
     }
 }
-
-

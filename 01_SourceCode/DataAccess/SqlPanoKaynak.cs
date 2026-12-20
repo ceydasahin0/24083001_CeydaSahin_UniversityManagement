@@ -25,7 +25,16 @@ namespace UniversityManagement.DataAccess
             JOIN dbo.DersAcimi a ON a.AcimId=k.AcimId
             JOIN dbo.Ders d ON d.DersId=a.DersId
             LEFT JOIN dbo.SinavNotu n ON n.KayitId=k.KayitId
-            ORDER BY o.Numara, d.Kod;";
+            ORDER BY o.Numara, d.Kod;
+
+            -- Dönemleri ayrı satırlara çoğaltmadan akademisyenin derslerini de göster.
+            SELECT a.SicilNo, a.Ad, a.Soyad, a.Eposta AS [E-posta],
+                   b.Ad AS [Bölüm], a.BolumId,
+                   (SELECT STRING_AGG(CONVERT(nvarchar(max), CONCAT(d.Kod, ' (', da.BaslangicYili, ' ', da.Donem, ')')), ', ')
+                    FROM dbo.DersAcimi da JOIN dbo.Ders d ON d.DersId=da.DersId
+                    WHERE da.AkademisyenId=a.AkademisyenId) AS [Dersler], a.AkademisyenId
+            FROM dbo.Akademisyen a JOIN dbo.Bolum b ON b.BolumId=a.BolumId
+            ORDER BY a.Soyad, a.Ad;";
 
         public DataSet Oku()
         {
@@ -44,12 +53,11 @@ namespace UniversityManagement.DataAccess
                 // Fill sonuçları belleğe kopyalar. Form açıkken bağlantı açık kalmaz.
                 adaptor.Fill(veri);
             }
-            // Sıralama, yukarıdaki dört SELECT ile aynı olmalıdır.
-            string[] adlar = { "Bolum", "Ogrenci", "Ders", "Kayit" };
+            // Sıralama, yukarıdaki beş SELECT ile aynı olmalıdır.
+            string[] adlar = { "Bolum", "Ogrenci", "Ders", "Kayit", "Akademisyen" };
             for (int i = 0; i < adlar.Length; i++)
                 veri.Tables[i].TableName = adlar[i];
             return veri;
         }
     }
 }
-
