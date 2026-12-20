@@ -54,6 +54,8 @@
     <Compile Include="Models\SinavNotu.cs"/>
     <Compile Include="Forms\NotFormu.cs"/>
     <Compile Include="Forms\NotGirisFormu.cs"/>
+    <Compile Include="Forms\BasariFormu.cs"/>
+    <Compile Include="Services\BasariRaporu.cs"/>
     <Compile Include="DataAccess\INotDeposu.cs"/>
     <Compile Include="DataAccess\SqlNotDeposu.cs"/>
   </ItemGroup>

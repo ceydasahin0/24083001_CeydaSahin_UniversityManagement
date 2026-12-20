@@ -19,6 +19,11 @@ namespace UniversityManagement.Forms
         private readonly DataGridView tablo = new DataGridView();
         private readonly TextBox arama = new TextBox();
         private readonly Label durum = new Label();
+        // Serbest metin araması ile seçili ölçüt aynı anda uygulanabilir.
+        private readonly ComboBox olcut = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList,
+            Dock = DockStyle.Top, DropDownWidth = 440, IntegralHeight = true };
+        private readonly Panel secici = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, 14, 12, 0) };
+        private Func<DataRow, bool>[] kosullar;
         private readonly Label aciklama = new Label();
         private readonly Button yenile = Dugme("Yenile");
         private readonly Button[] kartlar = new Button[5];
@@ -67,6 +72,14 @@ namespace UniversityManagement.Forms
 
             var ust = new Panel { Dock = DockStyle.Fill };
             ust.Controls.Add(Yazi("Akademik genel bakış", 21, Color.White));
+            var rapor = Dugme("Başarı raporu");
+            rapor.Dock = DockStyle.Right;
+            rapor.Click += (s, e) =>
+            {
+                if (veri == null || !yenile.Enabled) return;
+                using (var form = new BasariFormu(veri.Tables["Kayit"])) form.ShowDialog(this);
+            };
+            ust.Controls.Add(rapor);
             var hesap = Dugme("Not hesapla");
             hesap.Dock = yenile.Dock = DockStyle.Right;
             yenile.BackColor = Bordo;
@@ -99,6 +112,9 @@ namespace UniversityManagement.Forms
             aciklama.TextAlign = ContentAlignment.MiddleLeft;
             aciklama.AutoEllipsis = true;
             filtre.Controls.Add(aciklama);
+            secici.Controls.Add(olcut);
+            filtre.Controls.Add(secici);
+            olcut.SelectionChangeCommitted += (s, e) => Listele();
             var kutu = new Panel { Width = 253, Dock = DockStyle.Right, Padding = new Padding(45, 15, 0, 0) };
             kutu.Controls.Add(new Label { Text = "Ara", Left = 4, Top = 16, AutoSize = true });
             arama.Dock = DockStyle.Top;
@@ -215,6 +231,7 @@ namespace UniversityManagement.Forms
                 finally { Enabled = true; }
             }
             // Veritabanından tekrar okuyarak hem özetleri hem doluluk bilgisini güncelle.
+            OlcutleriDoldur(false);
             arama.Clear();
             MessageBox.Show(this, yeni ? "Ders kaydı oluşturuldu." : "Ders kaydı iptal edildi.");
             await Yukle();
@@ -266,6 +283,7 @@ namespace UniversityManagement.Forms
                 using (var form = new KatalogFormu(katalog, veri, ders, eski))
                     if (form.ShowDialog(this) != DialogResult.OK) return;
             }
+            OlcutleriDoldur(false);
             arama.Clear();
             MessageBox.Show(this, basliklar[secim] + (sil ? " silindi." : yeni ? " eklendi." : " güncellendi."));
             await Yukle();
@@ -318,6 +336,7 @@ namespace UniversityManagement.Forms
                 // Çok biçimlilik: değişkenin türü Kisi olsa da gerçek nesnenin override metodu çalışır.
                 mesaj = kaydedilen.KimlikYaz() + (yeni ? " eklendi." : " güncellendi.");
             }
+            OlcutleriDoldur(false);
             arama.Clear();
             MessageBox.Show(this, mesaj);
             await Yukle();
@@ -339,6 +358,7 @@ namespace UniversityManagement.Forms
                 var sonuc = await Task.Run(() => servis.Hazirla());
                 if (IsDisposed) return;
                 veri = sonuc;
+                OlcutleriDoldur(true);
                 KartlariYaz();
                 Listele();
                 durum.Text = "BGT331_University     /     Son güncelleme  " + DateTime.Now.ToString("HH:mm:ss");
@@ -369,6 +389,7 @@ namespace UniversityManagement.Forms
             islemler.Width = secim == 0 ? 394 : secim == 3 ? 462 : 355;
             ekle.Width = secim == 0 ? 92 : 145;
             ekle.Text = secim == 3 ? "+ Ders kaydı" : "+ " + basliklar[secim];
+            OlcutleriDoldur(false);
             arama.Clear();
             KartlariYaz();
             Listele();
@@ -386,6 +407,48 @@ namespace UniversityManagement.Forms
             }
         }
 
+        private void OlcutleriDoldur(bool koru)
+        {
+            bool ders = secim == 2;
+            secici.Visible = ders || secim == 3;
+            aciklama.Visible = !secici.Visible;
+            string eski = koru ? olcut.Text : "";
+            olcut.Items.Clear();
+            kosullar = null;
+            if (!secici.Visible || veri == null) return;
+
+            // Her seçenek için etiketi ve satıra uygulanacak koşulu birlikte sakla.
+            var liste = new System.Collections.Generic.List<Func<DataRow, bool>>();
+            Action<string, Func<DataRow, bool>> ekleSecenek = (ad, kosul) =>
+            {
+                olcut.Items.Add(ad);
+                liste.Add(kosul);
+            };
+            olcut.AccessibleName = ders ? "Ders filtresi" : "Öğrenci filtresi";
+            ekleSecenek(ders ? "Tüm dersler" : "Tüm öğrenciler", r => true);
+            if (ders)
+            {
+                var satirlar = veri.Tables["Acim"].Rows.Cast<DataRow>();
+                foreach (string alan in new[] { "Bölüm", "Dönem", "Akademisyen" })
+                {
+                    // Yıl ve dönem ayrı alanlarda tutulsa da tek seçenek olarak gösterilir.
+                    Func<DataRow, string> deger = r => alan == "Dönem"
+                        ? (r["Yıl"] + " " + r[alan]).Trim() : r[alan].ToString();
+                    foreach (string ad in satirlar.Select(deger).Where(x => x != "").Distinct().OrderBy(x => x))
+                        ekleSecenek(alan + " · " + ad, r => deger(r) == ad);
+                }
+            }
+            else
+            {
+                // İsimleri aynı olsa bile her öğrencinin sayısal anahtarı farklıdır.
+                foreach (DataRow o in veri.Tables["Ogrenci"].Rows)
+                    ekleSecenek(o["Numara"] + " · " + o["Ad"] + " " + o["Soyad"],
+                        r => Equals(r["OgrenciId"], o["OgrenciId"]));
+            }
+            kosullar = liste.ToArray();
+            olcut.SelectedIndex = Math.Max(0, olcut.Items.IndexOf(eski));
+        }
+
         private void Listele()
         {
             if (veri == null) return;
@@ -394,8 +457,14 @@ namespace UniversityManagement.Forms
             string metin = arama.Text.Trim();
             // Kullanıcı metni SQL'e gönderilmez. Görünür alanlarda bellekte arama yapılır.
             var alanlar = kaynak.Columns.Cast<DataColumn>().Where(c => !c.ColumnName.EndsWith("Id", StringComparison.Ordinal)).ToArray();
-            foreach (var satir in kaynak.Rows.Cast<DataRow>().Where(r => alanlar.Any(c =>
-                r[c].ToString().IndexOf(metin, StringComparison.CurrentCultureIgnoreCase) >= 0)))
+            var satirlar = kaynak.Rows.Cast<DataRow>();
+            if (kosullar != null && olcut.SelectedIndex >= 0)
+                satirlar = satirlar.Where(kosullar[olcut.SelectedIndex]);
+
+            // "2026 Güz" aramasında her sözcük başka bir sütunda bulunabilir.
+            var kelimeler = metin.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            foreach (var satir in satirlar.Where(r => kelimeler.All(kelime => alanlar.Any(c =>
+                r[c].ToString().IndexOf(kelime, StringComparison.CurrentCultureIgnoreCase) >= 0))))
                 sonuc.ImportRow(satir);
 
             tablo.DataSource = null;
