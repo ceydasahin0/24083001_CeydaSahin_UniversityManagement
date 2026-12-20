@@ -46,6 +46,10 @@
     <Compile Include="Forms\KatalogFormu.cs"/>
     <Compile Include="DataAccess\IKatalogDeposu.cs"/>
     <Compile Include="DataAccess\SqlKatalogDeposu.cs"/>
+    <Compile Include="Forms\DersKayitFormu.cs"/>
+    <Compile Include="Services\DersKayitServisi.cs"/>
+    <Compile Include="DataAccess\IDersKayitDeposu.cs"/>
+    <Compile Include="DataAccess\SqlDersKayitDeposu.cs"/>
     <Compile Include="Program.cs"/>
     <Compile Include="Models\SinavNotu.cs"/>
     <Compile Include="Forms\NotFormu.cs"/>

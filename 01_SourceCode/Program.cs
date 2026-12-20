@@ -15,7 +15,8 @@ namespace UniversityManagement
             // Veri kaynağı ve servisi başlangıçta birleştiriyoruz.
             var servis = new Services.PanoServisi(new DataAccess.SqlPanoKaynak());
             Application.Run(new AnaForm(servis, new DataAccess.SqlOgrenciDeposu(),
-                new DataAccess.SqlAkademisyenDeposu(), new DataAccess.SqlKatalogDeposu()));
+                new DataAccess.SqlAkademisyenDeposu(), new DataAccess.SqlKatalogDeposu(),
+                new Services.DersKayitServisi(new DataAccess.SqlDersKayitDeposu())));
         }
     }
 }

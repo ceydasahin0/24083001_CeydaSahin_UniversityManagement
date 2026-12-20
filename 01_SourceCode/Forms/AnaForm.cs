@@ -27,6 +27,9 @@ namespace UniversityManagement.Forms
         private DataSet veri;
         private int secim;
 
+        private readonly DersKayitServisi kayitServisi;
+        private readonly Button duzenle = Dugme("Düzenle");
+        private readonly Button silDugmesi = Dugme("Sil");
         private readonly IKatalogDeposu katalog;
         private readonly Button detay = Dugme("Detay");
         private readonly IOgrenciDeposu depo;
@@ -34,8 +37,9 @@ namespace UniversityManagement.Forms
         private readonly Button ekle = Dugme("+ Öğrenci");
         private bool AkademisyenSecili => adlar[secim] == "Akademisyen";
         private readonly FlowLayoutPanel islemler = new FlowLayoutPanel { Dock = DockStyle.Right, Width = 355 };
-        public AnaForm(PanoServisi servis, IOgrenciDeposu depo, IAkademisyenDeposu akademisyenDeposu, IKatalogDeposu katalog)
+        public AnaForm(PanoServisi servis, IOgrenciDeposu depo, IAkademisyenDeposu akademisyenDeposu, IKatalogDeposu katalog, DersKayitServisi kayitServisi)
         {
+            this.kayitServisi = kayitServisi;
             this.katalog = katalog;
             this.servis = servis;
             this.depo = depo;
@@ -96,8 +100,7 @@ namespace UniversityManagement.Forms
             arama.Dock = DockStyle.Top;
             arama.AccessibleName = "Listedeki kayıtlarda ara";
             kutu.Controls.Add(arama);
-            var duzenle = Dugme("Düzenle");
-            var sil = Dugme("Sil");
+            var sil = silDugmesi;
             ekle.BackColor = Bordo;
             foreach (Button b in new[] { ekle, duzenle, sil, detay })
             {
@@ -143,9 +146,55 @@ namespace UniversityManagement.Forms
             using (var form = new BolumDetayFormu(veri, bolum)) form.ShowDialog(this);
         }
 
+        private async Task DersKaydiIslemi(bool yeni)
+        {
+            if (yeni)
+            {
+                using (var form = new DersKayitFormu(veri, kayitServisi))
+                    if (form.ShowDialog(this) != DialogResult.OK) return;
+            }
+            else
+            {
+                var satir = SeciliSatir();
+                if (satir == null) { MessageBox.Show(this, "İptal edilecek kaydı seçin."); return; }
+                if (!satir.IsNull("Vize") || !satir.IsNull("Final"))
+                {
+                    MessageBox.Show(this, "Not girilmiş ders kaydı iptal edilemez.", "Kayıt korunuyor");
+                    return;
+                }
+                // İsim ve dönemle onay iste. Yanlışlıkla Enter'a basılırsa Hayır seçilir.
+                string soru = satir["Numara"] + " • " + satir["Öğrenci"] + Environment.NewLine
+                    + satir["Kod"] + " • " + satir["Ders"] + " • " + satir["Dönem"]
+                    + Environment.NewLine + "Bu ders kaydı iptal edilsin mi?";
+                if (MessageBox.Show(this, soru, "Ders kaydını iptal et", MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+                try
+                {
+                    Enabled = false;
+                    await Task.Run(() => kayitServisi.Iptal(satir));
+                }
+                catch (Exception hata)
+                {
+                    Enabled = true;
+                    MessageBox.Show(this, hata.Message, "Kayıt iptali", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+                finally { Enabled = true; }
+            }
+            // Veritabanından tekrar okuyarak hem özetleri hem doluluk bilgisini güncelle.
+            arama.Clear();
+            MessageBox.Show(this, yeni ? "Ders kaydı oluşturuldu." : "Ders kaydı iptal edildi.");
+            await Yukle();
+        }
+
         private async Task Islem(bool yeni, bool sil)
         {
             if (veri == null || !yenile.Enabled) return;
+            if (secim == 3)
+            {
+                if (yeni || sil) await DersKaydiIslemi(yeni);
+                return;
+            }
             if (secim == 1 || AkademisyenSecili)
             {
                 await KisiIslemi(yeni, sil);
@@ -278,11 +327,13 @@ namespace UniversityManagement.Forms
         private void Sec(int indis)
         {
             secim = indis;
-            islemler.Visible = secim != 3;
+            duzenle.Visible = secim != 3;
+            silDugmesi.Text = secim == 3 ? "Kaydı iptal et" : "Sil";
+            silDugmesi.Width = secim == 3 ? 140 : 91;
             detay.Visible = secim == 0;
             islemler.Width = secim == 0 ? 394 : 355;
             ekle.Width = secim == 0 ? 92 : 145;
-            ekle.Text = "+ " + basliklar[secim];
+            ekle.Text = secim == 3 ? "+ Ders kaydı" : "+ " + basliklar[secim];
             arama.Clear();
             KartlariYaz();
             Listele();
@@ -341,7 +392,9 @@ namespace UniversityManagement.Forms
                 foreach (DataGridViewColumn c in tablo.Columns)
                     if (c.Visible) c.MinimumWidth = c.Name == "E-posta" ? 175 : 105;
             }
-            if (tablo.Columns.Contains("BolumId")) tablo.Columns["BolumId"].Visible = false;
+            // Kimlikler seçilen satırda kalır, kullanıcı yalnızca anlamlı sütunları görür.
+            foreach (DataGridViewColumn c in tablo.Columns)
+                if (c.Name.EndsWith("Id", StringComparison.Ordinal)) c.Visible = false;
             foreach (DataGridViewColumn kolon in tablo.Columns)
             {
                 kolon.FillWeight = new[] { "Bölüm", "Ders", "Dersler", "Akademisyen", "E-posta", "Öğrenci" }.Contains(kolon.Name)

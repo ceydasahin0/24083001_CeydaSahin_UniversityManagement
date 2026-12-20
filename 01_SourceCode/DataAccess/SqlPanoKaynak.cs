@@ -19,7 +19,7 @@ namespace UniversityManagement.DataAccess
             FROM dbo.Ders d JOIN dbo.Bolum b ON b.BolumId=d.BolumId ORDER BY d.Kod;
             SELECT o.Numara, o.Ad + ' ' + o.Soyad AS [Öğrenci], d.Kod, d.Ad AS Ders,
                    CONCAT(a.BaslangicYili,' ',a.Donem) AS [Dönem], n.Vize, n.FinalNotu AS [Final],
-                   d.BolumId
+                   d.BolumId, k.KayitId, k.OgrenciId, k.AcimId
             FROM dbo.DersKaydi k
             JOIN dbo.Ogrenci o ON o.OgrenciId=k.OgrenciId
             JOIN dbo.DersAcimi a ON a.AcimId=k.AcimId
