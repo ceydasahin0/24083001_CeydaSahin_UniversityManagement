@@ -2,7 +2,6 @@
 using System.Data;
 using System.Linq;
 using UniversityManagement.DataAccess;
-using UniversityManagement.Models;
 
 namespace UniversityManagement.Services
 {
@@ -20,16 +19,7 @@ namespace UniversityManagement.Services
         {
             DataSet veri = kaynak.Oku();
             DataTable kayitlar = veri.Tables["Kayit"];
-            kayitlar.Columns.Add("Puan", typeof(decimal));
-
-            // Eksik notu sıfır kabul etmek ortalamayı düşürür. Boş puanı boş bırakıyoruz.
-            foreach (DataRow satir in kayitlar.Rows)
-            {
-                if (satir.IsNull("Vize") || satir.IsNull("Final")) continue;
-                var not = new SinavNotu(Convert.ToInt32(satir["Vize"]), Convert.ToInt32(satir["Final"]));
-                satir["Puan"] = not.BasariPuani;
-            }
-
+            // SQL LEFT JOIN ile notu eksik kayda boş puan döndürür.
             // Öğrenci kendi bölümünde, ders kaydı ise dersi açan bölümde sayılır.
             var ogrenciler = Grupla(veri.Tables["Ogrenci"]);
             var dersler = Grupla(veri.Tables["Ders"]);

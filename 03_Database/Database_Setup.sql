@@ -91,6 +91,10 @@ BEGIN
     INSERT dbo.DersKaydi (OgrenciId,AcimId) VALUES (1,1),(2,1),(3,2);
     INSERT dbo.SinavNotu (KayitId,Vize,FinalNotu) VALUES (1,50,80),(3,90,85);
 END;
+-- PERSISTED mevcut satırları da hesaplar ve sonucu fiziksel olarak saklar.
+IF COL_LENGTH(N'dbo.SinavNotu', N'BasariPuani') IS NULL
+    ALTER TABLE dbo.SinavNotu ADD BasariPuani AS
+        (CONVERT(decimal(5,2), Vize * 0.40 + FinalNotu * 0.60)) PERSISTED;
 COMMIT;
 GO
 -- Kayıt eklenirken veya kapasite düşürülürken kontenjan korunur.

@@ -18,7 +18,7 @@ namespace UniversityManagement.DataAccess
             SELECT d.Kod, d.Ad AS Ders, d.Akts AS AKTS, b.Ad AS [Bölüm], d.BolumId
             FROM dbo.Ders d JOIN dbo.Bolum b ON b.BolumId=d.BolumId ORDER BY d.Kod;
             SELECT o.Numara, o.Ad + ' ' + o.Soyad AS [Öğrenci], d.Kod, d.Ad AS Ders,
-                   CONCAT(a.BaslangicYili,' ',a.Donem) AS [Dönem], n.Vize, n.FinalNotu AS [Final],
+                   CONCAT(a.BaslangicYili,' ',a.Donem) AS [Dönem], n.Vize, n.FinalNotu AS [Final], n.BasariPuani AS Puan,
                    d.BolumId, k.KayitId, k.OgrenciId, k.AcimId
             FROM dbo.DersKaydi k
             JOIN dbo.Ogrenci o ON o.OgrenciId=k.OgrenciId
@@ -60,6 +60,13 @@ namespace UniversityManagement.DataAccess
             using (var adaptor = new SqlDataAdapter(komut))
             {
                 baglanti.Open();
+                // Eski LocalDB kurulumlarında tabloyu silmeden puan sütununu ekle.
+                // SELECT yeni sütunu ancak bu ayrı komut bittikten sonra kullanabilir.
+                using (var gecis = new SqlCommand(@"
+                    IF COL_LENGTH(N'dbo.SinavNotu', N'BasariPuani') IS NULL
+                        ALTER TABLE dbo.SinavNotu ADD BasariPuani AS
+                            (CONVERT(decimal(5,2), Vize * 0.40 + FinalNotu * 0.60)) PERSISTED;", baglanti))
+                    gecis.ExecuteNonQuery();
                 // Fill sonuçları belleğe kopyalar. Form açıkken bağlantı açık kalmaz.
                 adaptor.Fill(veri);
             }

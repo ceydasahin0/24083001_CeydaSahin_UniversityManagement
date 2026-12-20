@@ -37,8 +37,12 @@ namespace UniversityManagement.Forms
         private readonly Button ekle = Dugme("+ Öğrenci");
         private bool AkademisyenSecili => adlar[secim] == "Akademisyen";
         private readonly FlowLayoutPanel islemler = new FlowLayoutPanel { Dock = DockStyle.Right, Width = 355 };
-        public AnaForm(PanoServisi servis, IOgrenciDeposu depo, IAkademisyenDeposu akademisyenDeposu, IKatalogDeposu katalog, DersKayitServisi kayitServisi)
+        private readonly INotDeposu notDeposu;
+
+        public AnaForm(PanoServisi servis, IOgrenciDeposu depo, IAkademisyenDeposu akademisyenDeposu, IKatalogDeposu katalog, DersKayitServisi kayitServisi,
+            INotDeposu notDeposu)
         {
+            this.notDeposu = notDeposu;
             this.kayitServisi = kayitServisi;
             this.katalog = katalog;
             this.servis = servis;
@@ -146,6 +150,35 @@ namespace UniversityManagement.Forms
             using (var form = new BolumDetayFormu(veri, bolum)) form.ShowDialog(this);
         }
 
+        private async Task NotIslemi()
+        {
+            var satir = SeciliSatir();
+            if (satir == null)
+            {
+                MessageBox.Show(this, "Önce bir ders kaydı seçin.", "Not girişi");
+                return;
+            }
+
+            using (var form = new NotGirisFormu(notDeposu, satir))
+            {
+                if (form.ShowDialog(this) != DialogResult.OK) return;
+            }
+
+            // Güncel puanı ve bölüm ortalamalarını veritabanından yeniden al.
+            var eskiVeri = veri;
+            await Yukle();
+            if (IsDisposed || eskiVeri == veri || secim != 3) return;
+            durum.Text = "Notlar kaydedildi.    /    " + durum.Text;
+            // Yenileme sonrası aynı öğrencinin aynı dönem kaydında kal.
+            foreach (DataGridViewRow sat in tablo.Rows)
+            {
+                var kaynak = sat.DataBoundItem as DataRowView;
+                if (kaynak == null || !Equals(kaynak["KayitId"], satir["KayitId"])) continue;
+                tablo.CurrentCell = sat.Cells["Vize"];
+                break;
+            }
+        }
+
         private async Task DersKaydiIslemi(bool yeni)
         {
             if (yeni)
@@ -193,6 +226,7 @@ namespace UniversityManagement.Forms
             if (secim == 3)
             {
                 if (yeni || sil) await DersKaydiIslemi(yeni);
+                else await NotIslemi();
                 return;
             }
             if (secim == 1 || AkademisyenSecili)
@@ -327,11 +361,12 @@ namespace UniversityManagement.Forms
         private void Sec(int indis)
         {
             secim = indis;
-            duzenle.Visible = secim != 3;
+            duzenle.Text = secim == 3 ? "Not gir / düzenle" : "Düzenle";
+            duzenle.Width = secim == 3 ? 156 : 91;
             silDugmesi.Text = secim == 3 ? "Kaydı iptal et" : "Sil";
             silDugmesi.Width = secim == 3 ? 140 : 91;
             detay.Visible = secim == 0;
-            islemler.Width = secim == 0 ? 394 : 355;
+            islemler.Width = secim == 0 ? 394 : secim == 3 ? 462 : 355;
             ekle.Width = secim == 0 ? 92 : 145;
             ekle.Text = secim == 3 ? "+ Ders kaydı" : "+ " + basliklar[secim];
             arama.Clear();

@@ -21,7 +21,7 @@ namespace UniversityManagement.Models
             Final = final;
         }
 
-        // Puanı ayrıca saklamıyoruz. Böylece sınavlarla çelişen bir değer oluşmaz.
+        // Önizlemedeki bu değer, kayıt sırasında SQL sonucuyla karşılaştırılır.
         public decimal BasariPuani => Vize * VizeAgirligi + Final * FinalAgirligi;
 
         private static void Dogrula(int not, string alan)

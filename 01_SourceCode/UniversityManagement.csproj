@@ -53,6 +53,9 @@
     <Compile Include="Program.cs"/>
     <Compile Include="Models\SinavNotu.cs"/>
     <Compile Include="Forms\NotFormu.cs"/>
+    <Compile Include="Forms\NotGirisFormu.cs"/>
+    <Compile Include="DataAccess\INotDeposu.cs"/>
+    <Compile Include="DataAccess\SqlNotDeposu.cs"/>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets"/>
 </Project>
