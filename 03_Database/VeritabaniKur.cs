@@ -37,14 +37,25 @@ class VeritabaniKur
                         }
                     }
                 }
-                Console.WriteLine("Kurulum tamamlandı.");
+                // Eksik bir kurulumda yalnızca satır sayılarına bakarak başarı bildirmeyelim.
+                const string kontrol = @"
+                    SELECT COUNT(*) FROM sys.tables
+                    WHERE schema_id = SCHEMA_ID('dbo')
+                    AND name IN ('Bolum','Ogrenci','Akademisyen','Ders',
+                                 'DersAcimi','DersKaydi','SinavNotu')";
+                using (var sorgu = new SqlCommand(kontrol, baglanti))
+                {
+                    if ((int)sorgu.ExecuteScalar() != 7)
+                        throw new InvalidOperationException("Beklenen yedi tablo bulunamadı.");
+                }
+                Console.WriteLine("7 tablo doğrulandı. Kurulum tamamlandı.");
             }
         }
         catch (Exception hata)
         {
             durum = 1;
             Console.WriteLine("Kurulum tamamlanamadı. LocalDB kurulumunu ve SQL dosyasını kontrol edin.");
-            Console.WriteLine(hata.Message);
+            Console.WriteLine(hata.GetBaseException().Message);
         }
         if (args.Length == 0)
         {
@@ -54,3 +65,4 @@ class VeritabaniKur
         return durum;
     }
 }
+
