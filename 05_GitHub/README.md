@@ -1,8 +1,8 @@
 # Üniversite Öğrenci ve Ders Yönetim Sistemi
 
-**Ceyda Şahin · Okul numarası bekleniyor · BGT331 · .NET Programlama - I · Güz 2026**
+**Ceyda Şahin · 24083001 · BGT331 · .NET Programlama - I · Güz 2026**
 
-GitHub · Henüz yayımlanmadı. Planlanan depo adı OgrenciNo_CeydaSahin_UniversityManagement
+GitHub · https://github.com/ceydasahin0/24083001_CeydaSahin_UniversityManagement
 
 Windows Forms uygulaması öğrenciyi belirli bir dönemde açılan derse bağlar. Kontenjan, mükerrer kayıt ve not kontrolleri aynı kayıt üzerinde yürütülür. Sistem yerel bileşenler kurulduğunda çevrimdışı çalışır.
 
@@ -62,7 +62,3 @@ Windows Forms uygulaması öğrenciyi belirli bir dönemde açılan derse bağla
 ![Şekil 6](../screenshots/06-rapor.jpg)
 
 **Şekil 6.** YBS201 ve BGT331 ortalamaya göre sıralanır. Notu eksik kayıt ortalamaya girmez.
-
-## Kaynak ve araçlar
-
-Kapsam BGT331 final projesi teknik şartnamesine dayanır. Kodlama, test ve belgelendirmede OpenAI Codex desteği kullanıldı. Görseller uygulamanın çalışan yerel sürümünden alındı.
