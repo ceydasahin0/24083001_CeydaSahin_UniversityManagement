@@ -46,13 +46,14 @@ namespace UniversityManagement.Services
             ozet.Columns.Add("Ders", typeof(int));
             ozet.Columns.Add("Kayıt", typeof(int));
             ozet.Columns.Add("Ortalama", typeof(decimal));
+            ozet.Columns.Add("BolumId", typeof(int));
             foreach (var b in bolumler)
             {
                 // Nullable Average boş bir grup için null döndürür.
                 var ortalama = kayit[b.Id].Where(r => !r.IsNull("Puan"))
                     .Select(r => (decimal?)r["Puan"]).Average();
                 ozet.Rows.Add(b.Kod, b.Ad, ogrenciler[b.Id].Count(), dersler[b.Id].Count(),
-                    kayit[b.Id].Count(), (object)ortalama ?? DBNull.Value);
+                    kayit[b.Id].Count(), (object)ortalama ?? DBNull.Value, b.Id);
             }
             return veri;
         }

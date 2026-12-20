@@ -39,6 +39,13 @@
     <Compile Include="Forms\AkademisyenFormu.cs"/>
     <Compile Include="DataAccess\IAkademisyenDeposu.cs"/>
     <Compile Include="DataAccess\SqlAkademisyenDeposu.cs"/>
+    <Reference Include="System.Transactions"/>
+    <Compile Include="Models\Bolum.cs"/>
+    <Compile Include="Models\Ders.cs"/>
+    <Compile Include="Forms\BolumDetayFormu.cs"/>
+    <Compile Include="Forms\KatalogFormu.cs"/>
+    <Compile Include="DataAccess\IKatalogDeposu.cs"/>
+    <Compile Include="DataAccess\SqlKatalogDeposu.cs"/>
     <Compile Include="Program.cs"/>
     <Compile Include="Models\SinavNotu.cs"/>
     <Compile Include="Forms\NotFormu.cs"/>

@@ -34,7 +34,17 @@ namespace UniversityManagement.DataAccess
                     FROM dbo.DersAcimi da JOIN dbo.Ders d ON d.DersId=da.DersId
                     WHERE da.AkademisyenId=a.AkademisyenId) AS [Dersler], a.AkademisyenId
             FROM dbo.Akademisyen a JOIN dbo.Bolum b ON b.BolumId=a.BolumId
-            ORDER BY a.Soyad, a.Ad;";
+            ORDER BY a.Soyad, a.Ad;
+
+            -- Katalog toplamı ile dönem satırlarını ayırıyoruz. Açılmamış dersler de görünür.
+            SELECT d.Kod, d.Ad AS Ders, d.Akts AS AKTS, b.Ad AS [Bölüm],
+                   a.BaslangicYili AS [Yıl], a.Donem AS [Dönem],
+                   h.Ad + ' ' + h.Soyad AS Akademisyen, a.Kontenjan,
+                   d.DersId, d.BolumId, a.AcimId, a.AkademisyenId
+            FROM dbo.Ders d JOIN dbo.Bolum b ON d.BolumId=b.BolumId
+            LEFT JOIN dbo.DersAcimi a ON a.DersId=d.DersId
+            LEFT JOIN dbo.Akademisyen h ON h.AkademisyenId=a.AkademisyenId
+            ORDER BY d.Kod, a.BaslangicYili DESC;";
 
         public DataSet Oku()
         {
@@ -53,8 +63,8 @@ namespace UniversityManagement.DataAccess
                 // Fill sonuçları belleğe kopyalar. Form açıkken bağlantı açık kalmaz.
                 adaptor.Fill(veri);
             }
-            // Sıralama, yukarıdaki beş SELECT ile aynı olmalıdır.
-            string[] adlar = { "Bolum", "Ogrenci", "Ders", "Kayit", "Akademisyen" };
+            // Sıralama, yukarıdaki altı SELECT ile aynı olmalıdır.
+            string[] adlar = { "Bolum", "Ogrenci", "Ders", "Kayit", "Akademisyen", "Acim" };
             for (int i = 0; i < adlar.Length; i++)
                 veri.Tables[i].TableName = adlar[i];
             return veri;

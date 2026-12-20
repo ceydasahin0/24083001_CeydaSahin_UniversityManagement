@@ -27,13 +27,16 @@ namespace UniversityManagement.Forms
         private DataSet veri;
         private int secim;
 
+        private readonly IKatalogDeposu katalog;
+        private readonly Button detay = Dugme("Detay");
         private readonly IOgrenciDeposu depo;
         private readonly IAkademisyenDeposu akademisyenDeposu;
         private readonly Button ekle = Dugme("+ Öğrenci");
         private bool AkademisyenSecili => adlar[secim] == "Akademisyen";
         private readonly FlowLayoutPanel islemler = new FlowLayoutPanel { Dock = DockStyle.Right, Width = 355 };
-        public AnaForm(PanoServisi servis, IOgrenciDeposu depo, IAkademisyenDeposu akademisyenDeposu)
+        public AnaForm(PanoServisi servis, IOgrenciDeposu depo, IAkademisyenDeposu akademisyenDeposu, IKatalogDeposu katalog)
         {
+            this.katalog = katalog;
             this.servis = servis;
             this.depo = depo;
             this.akademisyenDeposu = akademisyenDeposu;
@@ -96,15 +99,19 @@ namespace UniversityManagement.Forms
             var duzenle = Dugme("Düzenle");
             var sil = Dugme("Sil");
             ekle.BackColor = Bordo;
-            foreach (Button b in new[] { ekle, duzenle, sil })
+            foreach (Button b in new[] { ekle, duzenle, sil, detay })
             {
                 b.Size = new Size(b == ekle ? 145 : 91, 36);
                 b.Margin = new Padding(2, 10, 4, 0);
                 islemler.Controls.Add(b);
             }
-            ekle.Click += async (s, e) => await KisiIslemi(true, false);
-            duzenle.Click += async (s, e) => await KisiIslemi(false, false);
-            sil.Click += async (s, e) => await KisiIslemi(false, true);
+            detay.Click += (s, e) => BolumuGoster();
+            tablo.CellDoubleClick += (s, e) => {
+                if (secim == 0 && e.RowIndex >= 0) BolumuGoster();
+            };
+            ekle.Click += async (s, e) => await Islem(true, false);
+            duzenle.Click += async (s, e) => await Islem(false, false);
+            sil.Click += async (s, e) => await Islem(false, true);
             filtre.Controls.Add(islemler);
             filtre.Controls.Add(kutu);
             sayfa.Controls.Add(filtre, 0, 3);
@@ -119,6 +126,66 @@ namespace UniversityManagement.Forms
             Sec(0);
             // Form çizildikten sonra sorguyu başlatmak ilk açılışta boş pencereyi önler.
             Shown += async (s, e) => await Yukle();
+        }
+
+        private DataRow SeciliSatir()
+        {
+            // Sıralama ve arama sonrasında da satırın gerçek kimliğini kullanırız.
+            if (tablo.SelectedRows.Count != 1) return null;
+            return (tablo.SelectedRows[0].DataBoundItem as DataRowView)?.Row;
+        }
+
+        private void BolumuGoster()
+        {
+            if (veri == null || secim != 0 || !yenile.Enabled) return;
+            var bolum = SeciliSatir();
+            if (bolum == null) { MessageBox.Show(this, "Önce bir bölüm seçin."); return; }
+            using (var form = new BolumDetayFormu(veri, bolum)) form.ShowDialog(this);
+        }
+
+        private async Task Islem(bool yeni, bool sil)
+        {
+            if (veri == null || !yenile.Enabled) return;
+            if (secim == 1 || AkademisyenSecili)
+            {
+                await KisiIslemi(yeni, sil);
+                return;
+            }
+            if (secim != 0 && secim != 2) return;
+            bool ders = secim == 2;
+            var eski = yeni ? null : SeciliSatir();
+            if (!yeni && eski == null) { MessageBox.Show(this, "Önce bir satır seçin."); return; }
+            if (sil)
+            {
+                string soru = eski["Kod"] + " • " + eski[ders ? "Ders" : "Bölüm"]
+                    + (ders ? " dersi ve varsa tek dönem açımı silinsin mi?" : " bölümü silinsin mi?");
+                if (MessageBox.Show(this, soru, "Silmeyi onayla", MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+                try
+                {
+                    Enabled = false;
+                    int id = (int)eski[ders ? "DersId" : "BolumId"];
+                    await Task.Run(() => {
+                        if (ders) katalog.DersSil(id);
+                        else katalog.BolumSil(id);
+                    });
+                }
+                catch (Exception hata)
+                {
+                    Enabled = true;
+                    MessageBox.Show(this, hata.Message, "Silme işlemi", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+                finally { Enabled = true; }
+            }
+            else
+            {
+                using (var form = new KatalogFormu(katalog, veri, ders, eski))
+                    if (form.ShowDialog(this) != DialogResult.OK) return;
+            }
+            arama.Clear();
+            MessageBox.Show(this, basliklar[secim] + (sil ? " silindi." : yeni ? " eklendi." : " güncellendi."));
+            await Yukle();
         }
 
         private async Task KisiIslemi(bool yeni, bool sil)
@@ -211,8 +278,11 @@ namespace UniversityManagement.Forms
         private void Sec(int indis)
         {
             secim = indis;
-            islemler.Visible = secim == 1 || AkademisyenSecili;
-            ekle.Text = AkademisyenSecili ? "+ Akademisyen" : "+ Öğrenci";
+            islemler.Visible = secim != 3;
+            detay.Visible = secim == 0;
+            islemler.Width = secim == 0 ? 394 : 355;
+            ekle.Width = secim == 0 ? 92 : 145;
+            ekle.Text = "+ " + basliklar[secim];
             arama.Clear();
             KartlariYaz();
             Listele();
@@ -233,16 +303,28 @@ namespace UniversityManagement.Forms
         private void Listele()
         {
             if (veri == null) return;
-            var kaynak = veri.Tables[adlar[secim]];
+            var kaynak = veri.Tables[secim == 2 ? "Acim" : adlar[secim]];
             var sonuc = kaynak.Clone();
             string metin = arama.Text.Trim();
             // Kullanıcı metni SQL'e gönderilmez. Görünür alanlarda bellekte arama yapılır.
-            var alanlar = kaynak.Columns.Cast<DataColumn>().Where(c => c.ColumnName != "BolumId" && c.ColumnName != "OgrenciId" && c.ColumnName != "AkademisyenId").ToArray();
+            var alanlar = kaynak.Columns.Cast<DataColumn>().Where(c => !c.ColumnName.EndsWith("Id", StringComparison.Ordinal)).ToArray();
             foreach (var satir in kaynak.Rows.Cast<DataRow>().Where(r => alanlar.Any(c =>
                 r[c].ToString().IndexOf(metin, StringComparison.CurrentCultureIgnoreCase) >= 0)))
                 sonuc.ImportRow(satir);
 
+            tablo.DataSource = null;
             tablo.DataSource = sonuc;
+            if (secim == 2)
+            {
+                foreach (DataGridViewColumn sutun in tablo.Columns)
+                {
+                    if (sutun.Name.EndsWith("Id", StringComparison.Ordinal)) sutun.Visible = false;
+                    else sutun.MinimumWidth = sutun.Name == "Kontenjan" ? 99 : 74;
+                }
+                tablo.Columns["Ders"].DefaultCellStyle.WrapMode = DataGridViewTriState.True;
+                tablo.Columns["Bölüm"].DefaultCellStyle.WrapMode = DataGridViewTriState.True;
+                tablo.Columns["Akademisyen"].DefaultCellStyle.WrapMode = DataGridViewTriState.True;
+            }
             if (AkademisyenSecili)
             {
                 tablo.Columns["AkademisyenId"].Visible = false;
@@ -250,7 +332,7 @@ namespace UniversityManagement.Forms
                 tablo.Columns["Dersler"].MinimumWidth = 160;
                 tablo.Columns["Dersler"].DefaultCellStyle.WrapMode = DataGridViewTriState.True;
             }
-            tablo.AutoSizeRowsMode = AkademisyenSecili ? DataGridViewAutoSizeRowsMode.AllCells : DataGridViewAutoSizeRowsMode.None;
+            tablo.AutoSizeRowsMode = (AkademisyenSecili || secim == 2) ? DataGridViewAutoSizeRowsMode.AllCells : DataGridViewAutoSizeRowsMode.None;
             if (secim == 1)
             {
                 tablo.Columns["OgrenciId"].Visible = false;
@@ -262,7 +344,7 @@ namespace UniversityManagement.Forms
             if (tablo.Columns.Contains("BolumId")) tablo.Columns["BolumId"].Visible = false;
             foreach (DataGridViewColumn kolon in tablo.Columns)
             {
-                kolon.FillWeight = new[] { "Bölüm", "Ders", "Dersler", "E-posta", "Öğrenci" }.Contains(kolon.Name)
+                kolon.FillWeight = new[] { "Bölüm", "Ders", "Dersler", "Akademisyen", "E-posta", "Öğrenci" }.Contains(kolon.Name)
                     && kolon.ValueType == typeof(string) ? 220 : 90;
                 if (kolon.ValueType == typeof(decimal)) kolon.DefaultCellStyle.Format = "N2";
             }
@@ -274,7 +356,7 @@ namespace UniversityManagement.Forms
                 tablo.Rows[0].Selected = true;
             }
             aciklama.Text = (secim == 0 ? "Bölümlere göre dağılım" : basliklar[secim] + " listesi")
-                + "   /   " + sonuc.Rows.Count + " sonuç" + (secim == 0 || secim == 3 ? "     ·     Vize %40, final %60" : "");
+                + "   /   " + sonuc.Rows.Count + " sonuç" + (secim == 3 ? "     ·     Vize %40, final %60" : "");
         }
 
         private void TabloyuBicimlendir()
